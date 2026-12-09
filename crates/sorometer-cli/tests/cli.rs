@@ -69,6 +69,36 @@ fn run_prints_a_table_and_writes_json() {
 }
 
 #[test]
+fn human_flag_formats_table_and_markdown_but_keeps_json_raw() {
+    let dir = scratch("human");
+    let config = dir.join("sorometer.toml");
+    fs::write(&config, TRANSFER).unwrap();
+
+    for format in ["table", "markdown"] {
+        let out = bin()
+            .args(["run", "-c"])
+            .arg(&config)
+            .args(["--human", "--format", format])
+            .output()
+            .unwrap();
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        assert!(out.status.success(), "{stdout}");
+        assert!(stdout.contains("KiB"), "{stdout}");
+    }
+
+    let out = bin()
+        .args(["run", "-c"])
+        .arg(&config)
+        .args(["--human", "--format", "json"])
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(out.status.success(), "{stdout}");
+    assert!(stdout.contains("\"mem_bytes\":"), "{stdout}");
+    assert!(!stdout.contains("KiB"), "{stdout}");
+}
+
+#[test]
 fn budget_overrun_exits_1() {
     let dir = scratch("budget");
     let config = dir.join("sorometer.toml");

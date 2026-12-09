@@ -6,8 +6,8 @@ use std::{fs, path::PathBuf, process::ExitCode, sync::OnceLock};
 use clap::{Parser, Subcommand};
 use sorometer_core::Scenario;
 use sorometer_report::{
-    check, render, render_diff, render_findings, Budget, CheckOptions, Finding, FindingKind,
-    Format, Report,
+    check, render_diff_with_human_bytes, render_findings, render_with_human_bytes, Budget,
+    CheckOptions, Finding, FindingKind, Format, Report,
 };
 
 mod color;
@@ -45,6 +45,9 @@ struct CheckArgs {
     /// Output format: table, markdown or json.
     #[arg(long, default_value = "table")]
     format: String,
+    /// Show byte metrics with binary units in table and Markdown output; JSON remains raw.
+    #[arg(long)]
+    human: bool,
     /// Print only the findings, and nothing when every check passed. The exit
     /// code is unchanged. Ignored with `--format json`.
     #[arg(short, long)]
@@ -134,10 +137,16 @@ fn print_result(
     !findings.iter().any(|f| f.kind == FindingKind::Failure)
 }
 
-fn report_and_check(report: &Report, options: &CheckOptions, format: Format, quiet: bool) -> bool {
+fn report_and_check(
+    report: &Report,
+    options: &CheckOptions,
+    format: Format,
+    quiet: bool,
+    human_bytes: bool,
+) -> bool {
     let findings = check(report, options);
     print_result(
-        || render(report, &findings, format),
+        || render_with_human_bytes(report, &findings, format, human_bytes),
         &findings,
         format,
         quiet,
@@ -177,7 +186,13 @@ fn run(cli: Cli) -> Result<bool, String> {
                 warn_at_pct: check.warn_at,
                 fail_on_error: !allow_errors,
             };
-            Ok(report_and_check(&report, &options, format, check.quiet))
+            Ok(report_and_check(
+                &report,
+                &options,
+                format,
+                check.quiet,
+                check.human,
+            ))
         }
         Command::Compare {
             baseline,
@@ -195,7 +210,15 @@ fn run(cli: Cli) -> Result<bool, String> {
             };
             let findings = sorometer_report::check(&current, &options);
             Ok(print_result(
-                || render_diff(&baseline, &current, &findings, format),
+                || {
+                    render_diff_with_human_bytes(
+                        &baseline,
+                        &current,
+                        &findings,
+                        format,
+                        check.human,
+                    )
+                },
                 &findings,
                 format,
                 check.quiet,
