@@ -12,4 +12,7 @@ pub use budget::{check, Budget, CallBudget, CheckOptions, Finding, FindingKind};
 pub use model::{
     Fee, Limits, Measurement, Metric, Outcome, Report, ReportError, Resources, METRICS,
 };
-pub use render::{render, render_diff, render_findings, Format};
+pub use render::{
+    render, render_diff, render_diff_with_human_bytes, render_findings, render_with_human_bytes,
+    Format,
+};

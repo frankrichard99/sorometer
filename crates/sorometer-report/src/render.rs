@@ -60,17 +60,47 @@ pub fn thousands(n: i64) -> String {
     }
 }
 
-/// A value with its share of the network limit, like "1,234 (3%)".
-fn cell(report: &Report, metric: Metric, value: i64) -> String {
-    match metric.limit(&report.limits) {
-        Some(limit) if limit > 0 => {
-            format!("{} ({}%)", thousands(value), value * 100 / limit)
-        }
-        _ => thousands(value),
+fn human_size(n: i64) -> String {
+    const UNITS: [&str; 7] = ["B", "KiB", "MiB", "GiB", "TiB", "PiB", "EiB"];
+    let magnitude = n.unsigned_abs();
+    if magnitude < 1024 {
+        return format!("{} B", thousands(n));
+    }
+
+    let mut value = magnitude as f64;
+    let mut unit = 0;
+    while value >= 1023.995 && unit < UNITS.len() - 1 {
+        value /= 1024.0;
+        unit += 1;
+    }
+    let sign = if n < 0 { "-" } else { "" };
+    format!("{sign}{value:.2} {}", UNITS[unit])
+}
+
+fn value(metric: Metric, n: i64, human_bytes: bool) -> String {
+    if human_bytes
+        && matches!(
+            metric,
+            Metric::MemBytes | Metric::ReadBytes | Metric::WriteBytes | Metric::EventsBytes
+        )
+    {
+        human_size(n)
+    } else {
+        thousands(n)
     }
 }
 
-fn rows(report: &Report) -> Vec<Vec<String>> {
+/// A value with its share of the network limit, like "1,234 (3%)".
+fn cell(report: &Report, metric: Metric, n: i64, human_bytes: bool) -> String {
+    match metric.limit(&report.limits) {
+        Some(limit) if limit > 0 => {
+            format!("{} ({}%)", value(metric, n, human_bytes), n * 100 / limit)
+        }
+        _ => value(metric, n, human_bytes),
+    }
+}
+
+fn rows(report: &Report, human_bytes: bool) -> Vec<Vec<String>> {
     report
         .measurements
         .iter()
@@ -78,7 +108,11 @@ fn rows(report: &Report) -> Vec<Vec<String>> {
             let mut row = vec![m.name.clone()];
             match &m.outcome {
                 Outcome::Ok => {
-                    row.extend(COLUMNS.iter().map(|&c| cell(report, c, c.value(m))));
+                    row.extend(
+                        COLUMNS
+                            .iter()
+                            .map(|&c| cell(report, c, c.value(m), human_bytes)),
+                    );
                 }
                 // The message goes under the table, so a long error does not
                 // widen every column.
@@ -151,8 +185,8 @@ fn markdown_table(headers: &[String], rows: &[Vec<String>]) -> Vec<String> {
     out
 }
 
-fn table(report: &Report) -> String {
-    let mut out = aligned(&headers(), &rows(report));
+fn table(report: &Report, human_bytes: bool) -> String {
+    let mut out = aligned(&headers(), &rows(report, human_bytes));
     out.extend(errors(report));
     out.push(String::new());
     out.push(format!(
@@ -167,8 +201,8 @@ fn markdown_cell(text: &str) -> String {
     text.replace('|', "\\|").replace('\n', " ")
 }
 
-fn markdown(report: &Report) -> String {
-    let mut out = markdown_table(&headers(), &rows(report));
+fn markdown(report: &Report, human_bytes: bool) -> String {
+    let mut out = markdown_table(&headers(), &rows(report, human_bytes));
     let failed = errors(report);
     if !failed.is_empty() {
         out.push(String::new());
@@ -209,12 +243,23 @@ fn push_findings(out: &mut String, findings: &[Finding], format: Format) {
 
 /// Renders a report, followed by any findings from `budget::check`.
 pub fn render(report: &Report, findings: &[Finding], format: Format) -> String {
+    render_with_human_bytes(report, findings, format, false)
+}
+
+/// Renders a report, optionally formatting byte metrics with binary units.
+/// JSON output always retains raw numeric values.
+pub fn render_with_human_bytes(
+    report: &Report,
+    findings: &[Finding],
+    format: Format,
+    human_bytes: bool,
+) -> String {
     let mut out = match format {
         Format::Json => {
             return serde_json::to_string_pretty(report).expect("reports always serialize")
         }
-        Format::Table => table(report),
-        Format::Markdown => markdown(report),
+        Format::Table => table(report, human_bytes),
+        Format::Markdown => markdown(report, human_bytes),
     };
     push_findings(&mut out, findings, format);
     out
@@ -224,9 +269,9 @@ pub fn render(report: &Report, findings: &[Finding], format: Format) -> String {
 
 /// A diff cell: the value alone when it did not change, otherwise
 /// "before -> after (+x.y%)".
-fn change(old: i64, new: i64) -> String {
+fn change(metric: Metric, old: i64, new: i64, human_bytes: bool) -> String {
     if old == new {
-        return thousands(new);
+        return value(metric, new, human_bytes);
     }
     let pct = if old == 0 {
         "new".to_string()
@@ -237,14 +282,22 @@ fn change(old: i64, new: i64) -> String {
         let p = permille.unsigned_abs();
         format!("{sign}{}.{}%", p / 10, p % 10)
     };
-    format!("{} -> {} ({pct})", thousands(old), thousands(new))
+    format!(
+        "{} -> {} ({pct})",
+        value(metric, old, human_bytes),
+        value(metric, new, human_bytes)
+    )
 }
 
 /// One row per call in `current`, then one per call that only `baseline`
 /// has, and a summary of what changed.
-fn diff_rows(baseline: &Report, current: &Report) -> (Vec<Vec<String>>, String) {
+fn diff_rows(baseline: &Report, current: &Report, human_bytes: bool) -> (Vec<Vec<String>>, String) {
     let blank = || std::iter::repeat_n("-".to_string(), COLUMNS.len());
-    let values = |m| COLUMNS.iter().map(move |&c| thousands(c.value(m)));
+    let values = |m| {
+        COLUMNS
+            .iter()
+            .map(move |&c| value(c, c.value(m), human_bytes))
+    };
     let (mut changed, mut unchanged, mut added, mut removed) = (0, 0, 0, 0);
     let mut rows = Vec::new();
     for m in &current.measurements {
@@ -263,7 +316,11 @@ fn diff_rows(baseline: &Report, current: &Report) -> (Vec<Vec<String>>, String) 
                     unchanged += 1;
                 }
                 row.push(m.name.clone());
-                row.extend(COLUMNS.iter().map(|&c| change(c.value(before), c.value(m))));
+                row.extend(
+                    COLUMNS
+                        .iter()
+                        .map(|&c| change(c, c.value(before), c.value(m), human_bytes)),
+                );
             }
             (Some(_), Outcome::Ok) => {
                 row.push(format!("{} (failed in baseline)", m.name));
@@ -301,9 +358,21 @@ pub fn render_diff(
     findings: &[Finding],
     format: Format,
 ) -> String {
-    let (rows, summary) = diff_rows(baseline, current);
+    render_diff_with_human_bytes(baseline, current, findings, format, false)
+}
+
+/// Renders a report diff, optionally formatting byte metrics with binary
+/// units. JSON output always retains raw numeric values.
+pub fn render_diff_with_human_bytes(
+    baseline: &Report,
+    current: &Report,
+    findings: &[Finding],
+    format: Format,
+    human_bytes: bool,
+) -> String {
+    let (rows, summary) = diff_rows(baseline, current, human_bytes);
     let mut lines = match format {
-        Format::Json => return render(current, findings, format),
+        Format::Json => return render_with_human_bytes(current, findings, format, human_bytes),
         Format::Table => aligned(&headers(), &rows),
         Format::Markdown => markdown_table(&headers(), &rows),
     };
@@ -331,6 +400,48 @@ mod tests {
         assert_eq!(thousands(1_000), "1,000");
         assert_eq!(thousands(1_234_567), "1,234,567");
         assert_eq!(thousands(-1_234), "-1,234");
+    }
+
+    #[test]
+    fn human_byte_units_use_binary_boundaries() {
+        assert_eq!(human_size(0), "0 B");
+        assert_eq!(human_size(1_023), "1,023 B");
+        assert_eq!(human_size(1_024), "1.00 KiB");
+        assert_eq!(human_size(1_048_575), "1.00 MiB");
+        assert_eq!(human_size(1_048_576), "1.00 MiB");
+        assert_eq!(human_size(1_216_390), "1.16 MiB");
+        assert_eq!(human_size(-1_024), "-1.00 KiB");
+    }
+
+    #[test]
+    fn human_units_only_change_byte_metrics() {
+        assert_eq!(value(Metric::MemBytes, 1_048_576, true), "1.00 MiB");
+        assert_eq!(value(Metric::WriteBytes, 1_048_576, true), "1.00 MiB");
+        assert_eq!(value(Metric::Instructions, 1_048_576, true), "1,048,576");
+        assert_eq!(value(Metric::Fee, 1_024, true), "1,024");
+    }
+
+    #[test]
+    fn human_rendering_keeps_json_raw_and_formats_diffs() {
+        let mut before_measurement = measurement("a", 1_000_000, 1);
+        before_measurement.resources.mem_bytes = 1_000_000;
+        let mut after_measurement = measurement("a", 1_500_000, 1);
+        after_measurement.resources.mem_bytes = 1_216_390;
+        let before = report(vec![before_measurement]);
+        let after = report(vec![after_measurement]);
+        let table = render_with_human_bytes(&after, &[], Format::Table, true);
+        assert!(table.contains("1.16 MiB"), "{table}");
+        assert!(table.contains("1,500,000 (0%)"), "{table}");
+
+        let markdown = render_with_human_bytes(&after, &[], Format::Markdown, true);
+        assert!(markdown.contains("1.16 MiB"), "{markdown}");
+        assert_eq!(
+            render_with_human_bytes(&after, &[], Format::Json, true),
+            render(&after, &[], Format::Json)
+        );
+
+        let diff = render_diff_with_human_bytes(&before, &after, &[], Format::Markdown, true);
+        assert!(diff.contains("976.56 KiB -> 1.16 MiB"), "{diff}");
     }
 
     #[test]
@@ -392,11 +503,20 @@ mod tests {
 
     #[test]
     fn changes_show_tenths_of_a_percent() {
-        assert_eq!(change(7, 7), "7");
-        assert_eq!(change(1_000, 1_003), "1,000 -> 1,003 (+0.3%)");
-        assert_eq!(change(1_000, 999), "1,000 -> 999 (-0.1%)");
-        assert_eq!(change(100_000, 99_999), "100,000 -> 99,999 (-0.0%)");
-        assert_eq!(change(0, 5), "0 -> 5 (new)");
+        assert_eq!(change(Metric::Instructions, 7, 7, false), "7");
+        assert_eq!(
+            change(Metric::Instructions, 1_000, 1_003, false),
+            "1,000 -> 1,003 (+0.3%)"
+        );
+        assert_eq!(
+            change(Metric::Instructions, 1_000, 999, false),
+            "1,000 -> 999 (-0.1%)"
+        );
+        assert_eq!(
+            change(Metric::Instructions, 100_000, 99_999, false),
+            "100,000 -> 99,999 (-0.0%)"
+        );
+        assert_eq!(change(Metric::Instructions, 0, 5, false), "0 -> 5 (new)");
     }
 
     #[test]

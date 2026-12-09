@@ -138,6 +138,7 @@ flowchart LR
 | `--tolerance` | `5` | Allowed growth over the baseline, in percent |
 | `--warn-at` | `80` | Warn when a call uses this share of a network limit, in percent |
 | `--format` | `table` | `table`, `markdown` or `json` |
+| `--human` | off | Use binary units (`KiB`, `MiB`, and so on) for byte metrics in table and Markdown output; JSON remains raw |
 | `-q, --quiet` | off | Print only the findings (nothing when clean); the exit code is unchanged. Ignored with `--format json` |
 | `--allow-errors` | off | Report failing calls without failing the run |
 
