@@ -6,6 +6,7 @@
 
 - [Install](install.md)
 - [Configuration](configuration.md)
+- [CI workflow](ci.md)
 - [Troubleshooting](troubleshooting.md)
 
 # Design

@@ -93,6 +93,8 @@ Arguments are `type:value` strings (`u32:1`, `i128:-5`, `symbol:abc`, `string:hi
 
 In a monorepo, add `working-directory: contracts` and the paths above are read from that directory. See [docs/modules/action.md](docs/modules/action.md#monorepos).
 
+A complete two-job workflow (save a baseline on `main`, compare on pull requests) is in [docs/ci.md](docs/ci.md).
+
 ## How it works
 
 ```mermaid
