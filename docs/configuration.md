@@ -64,6 +64,13 @@ fee = 3_000_000
 | `events_bytes` | Size of contract events emitted |
 | `fee` | Estimated fee in stroops |
 
+## Output flags
+
+| Flag | Default | Purpose |
+|---|---|---|
+| `--format` | `table` | `table`, `markdown` or `json` |
+| `--human` | off | Use binary units (`KiB`, `MiB`, and so on) for byte metrics in table and Markdown output. JSON remains raw |
+
 ## Checks
 
 | Check | Fails when | Flag |
