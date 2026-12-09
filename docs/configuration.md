@@ -33,6 +33,7 @@ Names are shared between accounts, tokens and contracts, so each must be unique.
 | Form | Example |
 |---|---|
 | `u32:`, `i32:`, `u64:`, `i64:`, `u128:`, `i128:` | `i128:1_000_000` (underscores allowed) |
+| `u256:`, `i256:` | `u256:1_000_000`, `u256:0xff` or `i256:-5` (decimal or `0x` hex, underscores allowed) |
 | `bool:` | `bool:true` |
 | `symbol:` | `symbol:hello` (at most 32 of a-z, A-Z, 0-9, _) |
 | `string:` | `string:any text, even with: colons` |
