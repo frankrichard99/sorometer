@@ -45,9 +45,9 @@ Module docs live in [`docs/modules/`](docs/modules).
    - `bug` / `enhancement`: the kind of change
    - `good first issue`: one or two files and an obvious finished state
    - `Stellar Wave`: eligible for the Drips Stellar Wave
-2. **Comment on the issue to claim it, then wait to be assigned before you start.** PRs for issues assigned to someone else may be closed without review.
+2. **Comment on the issue to say you are taking it, then start.** You do not need to wait to be assigned. If someone is already assigned or has said they are working on it, pick another issue so work is not duplicated, and comment again if you stop.
 3. **Check for overlap.** Some issues touch the same code; ISSUES.md and the issue itself say so. Agree on who does what on the issue first.
-4. **One issue per PR.** Put `Closes #N` in the description.
+4. **One issue per PR.** Put `Closes #N` in the description: GitHub closes the issue when the PR merges, and contributors cannot close issues by hand.
 5. If you are blocked for more than 48 hours, post an update on the issue.
 
 ## Before you open a PR
